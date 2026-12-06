@@ -1,0 +1,136 @@
+{
+  "task": "post-list",
+  "startPath": "/groups/:id/",
+  "write": false,
+  "operations": [
+    {
+      "operation": "GET /groups/:id/",
+      "kind": "rest",
+      "effect": "read",
+      "navigation": true,
+      "html": true,
+      "method": "GET",
+      "host": "www.facebook.com",
+      "path": "/groups/:id/",
+      "file": "GET-groups-:id.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 1,
+      "aborted": 0
+    },
+    {
+      "operation": "POST /ajax/qm/",
+      "kind": "rest",
+      "effect": "write",
+      "method": "POST",
+      "host": "www.facebook.com",
+      "path": "/ajax/qm/",
+      "file": "POST-ajax-qm.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 1,
+      "aborted": 1
+    },
+    {
+      "operation": "POST /api/graphql/",
+      "kind": "rest",
+      "effect": "write",
+      "allowedRead": true,
+      "method": "POST",
+      "host": "www.facebook.com",
+      "path": "/api/graphql/",
+      "file": "POST-api-graphql.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 3,
+      "aborted": 0
+    },
+    {
+      "operation": "POST /ajax/bulk-route-definitions/",
+      "kind": "rest",
+      "effect": "write",
+      "method": "POST",
+      "host": "www.facebook.com",
+      "path": "/ajax/bulk-route-definitions/",
+      "file": "POST-ajax-bulk-route-definitions.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 18,
+      "aborted": 18
+    },
+    {
+      "operation": "GET /nw/",
+      "kind": "rest",
+      "effect": "read",
+      "method": "GET",
+      "host": "www.facebook.com",
+      "path": "/nw/",
+      "file": "GET-nw.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 35,
+      "aborted": 0
+    },
+    {
+      "operation": "POST /ajax/bz",
+      "kind": "rest",
+      "effect": "write",
+      "method": "POST",
+      "host": "www.facebook.com",
+      "path": "/ajax/bz",
+      "file": "POST-ajax-bz.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 32,
+      "aborted": 32
+    },
+    {
+      "operation": "GET /ajax/bootloader-endpoint/",
+      "kind": "rest",
+      "effect": "read",
+      "method": "GET",
+      "host": "www.facebook.com",
+      "path": "/ajax/bootloader-endpoint/",
+      "file": "GET-ajax-bootloader-endpoint.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 2,
+      "aborted": 0
+    },
+    {
+      "operation": "POST /cookie/consent/",
+      "kind": "rest",
+      "effect": "write",
+      "method": "POST",
+      "host": "www.facebook.com",
+      "path": "/cookie/consent/",
+      "file": "POST-cookie-consent.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 1,
+      "aborted": 1
+    },
+    {
+      "operation": "POST /ajax/webstorage/process_keys/",
+      "kind": "rest",
+      "effect": "write",
+      "method": "POST",
+      "host": "www.facebook.com",
+      "path": "/ajax/webstorage/process_keys/",
+      "file": "POST-ajax-webstorage-process_keys.shape.json",
+      "pages": [
+        "/groups/:id/"
+      ],
+      "seen": 3,
+      "aborted": 3
+    }
+  ]
+}

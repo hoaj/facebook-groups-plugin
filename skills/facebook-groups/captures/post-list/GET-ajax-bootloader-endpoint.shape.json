@@ -1,0 +1,139 @@
+{
+  "operation": "GET /ajax/bootloader-endpoint/",
+  "kind": "rest",
+  "effect": "read",
+  "resourceType": "xhr",
+  "host": "www.facebook.com",
+  "method": "GET",
+  "path": "/ajax/bootloader-endpoint/",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "cookie": null,
+      "referer": null,
+      "sec-ch-prefers-color-scheme": null,
+      "sec-ch-ua": null,
+      "sec-ch-ua-full-version-list": null,
+      "sec-ch-ua-mobile": null,
+      "sec-ch-ua-model": null,
+      "sec-ch-ua-platform": null,
+      "sec-ch-ua-platform-version": null,
+      "user-agent": null
+    },
+    "query": {
+      "type": "object",
+      "fields": {
+        "modules": {
+          "type": "string"
+        },
+        "__aaid": {
+          "type": "string"
+        },
+        "__user": {
+          "type": "string"
+        },
+        "__a": {
+          "type": "string"
+        },
+        "__req": {
+          "type": "string"
+        },
+        "__hs": {
+          "type": "string"
+        },
+        "dpr": {
+          "type": "string"
+        },
+        "__ccg": {
+          "type": "string"
+        },
+        "__rev": {
+          "type": "string"
+        },
+        "__s": {
+          "type": "string"
+        },
+        "__hsi": {
+          "type": "string"
+        },
+        "__dyn": {
+          "type": "string"
+        },
+        "__csr": {
+          "type": "string"
+        },
+        "__hsdp": {
+          "type": "string"
+        },
+        "__hblp": {
+          "type": "string"
+        },
+        "__sjsp": {
+          "type": "string"
+        },
+        "__comet_req": {
+          "type": "string"
+        },
+        "__spin_r": {
+          "type": "string"
+        },
+        "__spin_b": {
+          "type": "string"
+        },
+        "__spin_t": {
+          "type": "string"
+        },
+        "__crn": {
+          "type": "string"
+        },
+        "qpl_active_flow_ids": {
+          "type": "string"
+        },
+        "nb_modules": {
+          "type": "string"
+        }
+      },
+      "optional": [
+        "modules",
+        "nb_modules"
+      ]
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "contentType": "text/javascript",
+      "headers": {
+        "alt-svc": null,
+        "cache-control": null,
+        "content-encoding": null,
+        "content-security-policy": null,
+        "content-type": "text/javascript",
+        "cross-origin-opener-policy": null,
+        "cross-origin-resource-policy": null,
+        "date": null,
+        "document-policy": null,
+        "expires": null,
+        "origin-agent-cluster": null,
+        "permissions-policy": null,
+        "pragma": null,
+        "priority": null,
+        "report-to": null,
+        "reporting-endpoints": null,
+        "server-timing": null,
+        "strict-transport-security": null,
+        "vary": null,
+        "x-content-type-options": null,
+        "x-fb-connection-quality": null,
+        "x-fb-debug": null,
+        "x-frame-options": null,
+        "x-xss-protection": null
+      },
+      "body": {
+        "kind": "text"
+      }
+    }
+  ],
+  "seen": 2,
+  "aborted": 0
+}

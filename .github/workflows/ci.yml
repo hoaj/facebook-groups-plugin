@@ -1,0 +1,95 @@
+# facebook-groups's CI. Pull requests: require the PR's plugin version to be above main's (unless it changes
+# nothing that is released), so two merges never release the same number, and run the tests: those that
+# start Chrome once for each version of the runtime that main does not have. A push to main
+# re-checks every open PR against the new main: a PR whose version no longer is above it goes red
+# (a failing "version above main" status), so a stale green result never lets it merge (SPEC §9).
+# PLUGIN_DIR is the plugin's folder in the repo: "." when the plugin is the repo, else
+# plugins/<plugin> in a repo that holds other plugins too (then this runs only when it changes).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  PLUGIN_DIR: .
+
+defaults:
+  run:
+    working-directory: .
+
+jobs:
+  test:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+      - name: Version above the base branch
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: bun scripts/version-check.ts "origin/$BASE_REF"
+      - name: Install dependencies
+        run: |
+          for dir in . skills/*/cli; do
+            [ -f "$dir/package.json" ] || continue
+            echo "bun install in $dir"
+            if [ -f "$dir/bun.lock" ]; then
+              (cd "$dir" && bun install --frozen-lockfile)
+            else
+              (cd "$dir" && bun install)
+            fi
+          done
+      - name: Test
+        run: bun run test
+      # against main whatever the base: a pull request on top of another one may be moved to main without a new run
+      - name: Browser tests
+        run: bun scripts/browser-tests.ts origin/main .github/workflows/ci.yml
+
+  stale-prs:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+      - name: Mark open PRs whose version is no longer above main's
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun scripts/stale-prs.ts --repo "$GITHUB_REPOSITORY" --base main --dir "$PLUGIN_DIR"
+
+  # Two pull requests, each green, may land a version of the runtime together that neither of them ran, and a new plugin's
+  # first push has no pull request.
+  browser-tests:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+      - name: Browser tests of the versions the push brought
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: bun scripts/browser-tests.ts "$BEFORE" .github/workflows/ci.yml

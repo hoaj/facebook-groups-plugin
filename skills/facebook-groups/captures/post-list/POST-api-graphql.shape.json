@@ -1,0 +1,185 @@
+{
+  "operation": "POST /api/graphql/",
+  "kind": "rest",
+  "effect": "write",
+  "allowedRead": true,
+  "resourceType": "xhr",
+  "host": "www.facebook.com",
+  "method": "POST",
+  "path": "/api/graphql/",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "content-type": "application/x-www-form-urlencoded",
+      "cookie": null,
+      "origin": null,
+      "referer": null,
+      "sec-ch-prefers-color-scheme": null,
+      "sec-ch-ua": null,
+      "sec-ch-ua-full-version-list": null,
+      "sec-ch-ua-mobile": null,
+      "sec-ch-ua-model": null,
+      "sec-ch-ua-platform": null,
+      "sec-ch-ua-platform-version": null,
+      "user-agent": null,
+      "x-asbd-id": null,
+      "x-fb-entry-nonce": null,
+      "x-fb-friendly-name": null,
+      "x-fb-lsd": null,
+      "x-fb-navigation-chain": null
+    },
+    "body": {
+      "kind": "form",
+      "shape": {
+        "type": "object",
+        "fields": {
+          "av": {
+            "type": "string"
+          },
+          "__aaid": {
+            "type": "string"
+          },
+          "__user": {
+            "type": "string"
+          },
+          "__a": {
+            "type": "string"
+          },
+          "__req": {
+            "type": "string"
+          },
+          "__hs": {
+            "type": "string"
+          },
+          "dpr": {
+            "type": "string"
+          },
+          "__ccg": {
+            "type": "string"
+          },
+          "__rev": {
+            "type": "string"
+          },
+          "__s": {
+            "type": "string"
+          },
+          "__hsi": {
+            "type": "string"
+          },
+          "__dyn": {
+            "type": "string"
+          },
+          "__hsdp": {
+            "type": "string"
+          },
+          "__sjsp": {
+            "type": "string"
+          },
+          "__comet_req": {
+            "type": "string"
+          },
+          "lsd": {
+            "type": "string"
+          },
+          "jazoest": {
+            "type": "string"
+          },
+          "__spin_r": {
+            "type": "string"
+          },
+          "__spin_b": {
+            "type": "string"
+          },
+          "__spin_t": {
+            "type": "string"
+          },
+          "fb_api_caller_class": {
+            "type": "string"
+          },
+          "fb_api_req_friendly_name": {
+            "type": "string"
+          },
+          "server_timestamps": {
+            "type": "string"
+          },
+          "variables": {
+            "type": "string"
+          },
+          "doc_id": {
+            "type": "string"
+          },
+          "__csr": {
+            "type": "string"
+          },
+          "__hblp": {
+            "type": "string"
+          },
+          "__crn": {
+            "type": "string"
+          },
+          "qpl_active_flow_ids": {
+            "type": "string"
+          },
+          "fb_api_analytics_tags": {
+            "type": "string"
+          }
+        },
+        "optional": [
+          "__crn",
+          "__csr",
+          "__hblp",
+          "fb_api_analytics_tags",
+          "qpl_active_flow_ids"
+        ]
+      }
+    }
+  },
+  "responses": [
+    {
+      "status": 200,
+      "contentType": "text/html",
+      "headers": {
+        "access-control-allow-credentials": null,
+        "access-control-allow-methods": null,
+        "access-control-allow-origin": null,
+        "access-control-expose-headers": null,
+        "alt-svc": null,
+        "cache-control": null,
+        "content-encoding": null,
+        "content-security-policy": null,
+        "content-type": "text/html",
+        "cross-origin-embedder-policy-report-only": null,
+        "cross-origin-opener-policy": null,
+        "cross-origin-resource-policy": null,
+        "date": null,
+        "document-policy": null,
+        "expires": null,
+        "origin-agent-cluster": null,
+        "permissions-policy": null,
+        "pragma": null,
+        "priority": null,
+        "report-to": null,
+        "reporting-endpoints": null,
+        "server-timing": null,
+        "strict-transport-security": null,
+        "vary": null,
+        "x-content-type-options": null,
+        "x-fb-connection-quality": null,
+        "x-fb-debug": null,
+        "x-frame-options": null,
+        "x-xss-protection": null
+      },
+      "setCookies": [
+        "_js_datr",
+        "_js_sb",
+        "datr",
+        "sb"
+      ],
+      "body": {
+        "kind": "html"
+      }
+    }
+  ],
+  "seen": 3,
+  "aborted": 0
+}

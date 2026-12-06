@@ -1,0 +1,16 @@
+{
+  "name": "facebook-groups",
+  "owner": {
+    "name": "hoaj"
+  },
+  "metadata": {
+    "description": "Read the newest posts in public Facebook groups, signed out."
+  },
+  "plugins": [
+    {
+      "name": "facebook-groups",
+      "source": "./",
+      "description": "Read the newest posts in public Facebook groups, signed out."
+    }
+  ]
+}

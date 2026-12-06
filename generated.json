@@ -1,0 +1,9 @@
+{
+  "generatedWith": "0.35.1",
+  "maintainer": "hoaj",
+  "pluginDir": ".",
+  "tagPrefix": "v",
+  "skills": {
+    "facebook-groups": "0.35.1"
+  }
+}

@@ -1,0 +1,223 @@
+// Sign-in through the user's Chrome on the tool-owned profile (SPEC §7). Headed for `login`,
+// headless for the silent refresh. Under SITE_CLI_TEST=1 the headed sign-in runs headless too.
+import type { Request } from "playwright-core";
+import type { SignedIn } from "./call";
+import { closeContext, launch, launchInMemory, neverRequest, profileState, refuseNever, signInRefuses } from "./chrome-context";
+import { ContractError, NeverConflict, note } from "./envelope";
+import { neverRuleLabel } from "./never";
+import { ensureProfileDir } from "./session";
+import { htmlMatches } from "./html";
+import { effectiveOrigin, isTest, rebase, refreshGrant, signedOutUrl, tokenMatches, type Env, type NeverRule, type Site } from "./site";
+
+// Where these lived before 0.27.0: a plugin's own code or tests may import them from here.
+export { chromeMissing, closeContext, launch, launchInMemory, profileState, siteCookie, type LaunchOptions, type ProfileState } from "./chrome-context";
+
+const REFRESH_TIMEOUT_MS = 30_000;
+/** How long a headless refresh may sit on a login host before it counts as logged out (SSO hops pass through). */
+const LOGIN_HOST_GRACE_MS = 5_000;
+/** How long a finished sign-in waits for the refresh exchange's answer, and the answers to refresh grants still out, to be read. */
+const KEEP_WAIT_MS = 5_000;
+
+/**
+ * Whether a page shows `selector` (login.signedOutSelector) within `timeoutMs`, which a script may mount late: the page's HTML
+ * is read every 200 ms and tested with the same parser as an answer's. A read that throws counts as no match; it stops at once
+ * when `stillCurrent` says the page was navigated away from.
+ */
+export async function mountsForm(getContent: () => Promise<string>, selector: string, stillCurrent: () => boolean = () => true, timeoutMs = LOGIN_HOST_GRACE_MS): Promise<boolean> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    if (!stillCurrent()) return false;
+    try {
+      if (htmlMatches(await getContent(), selector)) return stillCurrent();
+    } catch {}
+    if (Date.now() + 200 > end) return false;
+    await Bun.sleep(200);
+  }
+}
+
+export type LoginOptions = {
+  headless: boolean;
+  env?: Env;
+  note?: (m: string) => void;
+  /**
+   * Another Chrome profile that is already signed in (the Capture tool's): its cookies for the
+   * site's hosts and the login hosts seed this sign-in, in memory only, so the user signs in once.
+   * The sign-in then runs in a Chrome context that keeps nothing on disk, not in the CLI's profile.
+   */
+  fromProfile?: string;
+};
+
+/**
+ * How long a sign-in may take: site.login.timeoutMs (10 min by default) for the headed login, at
+ * most 30 s for the headless refresh. Under SITE_CLI_TEST=1, env SITE_CLI_LOGIN_TIMEOUT_MS
+ * replaces site.login.timeoutMs, so tests of a sign-in that never completes don't wait 10 minutes.
+ */
+export function loginTimeoutMs(site: Site, headless: boolean, env: Env = process.env): number {
+  const override = isTest(env) ? Number(env.SITE_CLI_LOGIN_TIMEOUT_MS) : NaN;
+  const configured = Number.isFinite(override) && override > 0 ? override : site.login?.timeoutMs;
+  return headless ? Math.min(REFRESH_TIMEOUT_MS, configured ?? REFRESH_TIMEOUT_MS) : configured ?? 600_000;
+}
+
+/**
+ * Returns the captured authorization + cookie headers, and what login.refresh.keep picked from the
+ * exchange login.refresh.from names; null when sign-in didn't complete.
+ */
+export async function chromeLogin(site: Site, options: LoginOptions): Promise<SignedIn | null> {
+  const env = options.env ?? process.env;
+  const login = site.login;
+  if (!login) throw new ContractError(`site.ts has auth "login" but no login block`);
+  const headless = options.headless || isTest(env);
+  const timeoutMs = loginTimeoutMs(site, options.headless, env);
+  const origin = effectiveOrigin(site, env);
+  const seed = options.fromProfile ? (await profileState(site, options.fromProfile, env)).cookies : [];
+  if (options.fromProfile) {
+    if (seed.length === 0) return null;
+    options.note?.(`signing in with ${seed.length} cookie(s) from ${options.fromProfile} (kept in memory)`);
+  }
+  // Seeded cookies stay in memory: the sign-in runs in a context with no profile on disk.
+  const context = seed.length
+    ? await launchInMemory(site, headless, env, { cookies: seed, origins: [] })
+    : await launch(site, ensureProfileDir(site, env), headless, env);
+  const refresh = login.refresh;
+  let kept: Record<string, string> | undefined;
+  let exchanged = false;
+  /** Refresh grants sent whose answer has not come (failed, cancelled or still out): each may have spent the token (#100). */
+  let unanswered = 0;
+  /** The refresh exchange being read, and the refresh grants' answers, so the sign-in does not end before they are. */
+  let keeping: Promise<void> = Promise.resolve();
+  try {
+    if (refresh?.from && refresh.keep) {
+      const { from, keep } = refresh;
+      context.on("response", (res) => {
+        if (!tokenMatches(from, res.url()) || res.status() < 200 || res.status() >= 300) return;
+        exchanged = true; // even when keep reads nothing from it, it may have rotated the old token
+        keeping = keeping
+          .then(async () => {
+            const picked = keep({ request: bodyValue(res.request().postData() ?? undefined), response: await res.json().catch(() => undefined) });
+            const record = Object.fromEntries(Object.entries(picked ?? {}).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => [k, String(v)]));
+            // A later match keep picks nothing from (an introspection call) never wipes a kept record.
+            if (Object.keys(record).length) kept = record;
+          })
+          .catch(() => {}); // a keep that throws keeps nothing (and `exchanged` stops the old record)
+      });
+      context.on("request", (req) => {
+        // The body is parsed only for a request to `from` (refreshGrant's own first test), not for every request of the window.
+        if (!tokenMatches(from, req.url()) || !refreshGrant(site, req.method(), req.url(), bodyValue(req.postData() ?? undefined))) return;
+        // A grant site.never aborted never reached the site: it spent nothing (#222).
+        if (signInRefuses(site, neverRequest(req))) return;
+        exchanged = true; // sent: whatever comes back, the old record may be spent or its family revoked
+        unanswered++;
+        const answered = req.response().then((res) => {
+          if (res) unanswered--;
+        }, () => {});
+        keeping = keeping.then(() => answered);
+      });
+    }
+    // site.never holds in the sign-in window too, on every host but a login host: a forbidden request is aborted and named
+    // once on stderr, and the sign-in goes on. One that would have ended the wait (login.tokenRequest's request with an
+    // authorization header) or that is login.refresh.from's refresh grant is remembered: when the sign-in then ends without
+    // a session, that conflict is why (#222).
+    const warned = new Set<string>();
+    let conflict: NeverConflict | undefined;
+    const needed = (method: string, url: string, rule: NeverRule, needs: string) =>
+      (conflict ??= new NeverConflict(`site.never forbids ${requestLabel(method, url)} (${neverRuleLabel(rule)}: ${rule.why}), which ${needs} needs: narrow the never rule.`));
+    const done = new Promise<Request | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), timeoutMs);
+      let grace: ReturnType<typeof setTimeout> | undefined;
+      const finish = (v: Request | null) => {
+        clearTimeout(timer);
+        clearTimeout(grace);
+        resolve(v);
+      };
+      context.on("close", () => finish(null));
+      context.on("request", async (req) => {
+        if (!tokenMatches(login.tokenRequest, req.url())) return;
+        const headers = await req.allHeaders().catch(() => req.headers());
+        if (!headers.authorization) return;
+        // A request site.never aborted never reached the site: it signs nothing in, but the sign-in waited for it (#222).
+        const rule = signInRefuses(site, neverRequest(req));
+        if (rule) needed(req.method(), req.url(), rule, "login.tokenRequest");
+        else finish(req);
+      });
+      context.on("response", async (res) => {
+        if (!tokenMatches(login.tokenRequest, res.url()) || res.status() < 200 || res.status() >= 300) return;
+        const headers = await res.request().allHeaders().catch(() => res.request().headers());
+        if (!headers.authorization) finish(res.request());
+      });
+      if (options.headless) {
+        // Each top-frame navigation clears the timer, so a valid session that passes through a sign-in page still signs in;
+        // `navigation` lets a content check that started on an earlier page see it is stale.
+        let navigation = 0;
+        const signedOutAfterGrace = () => (grace = setTimeout(() => finish(null), LOGIN_HOST_GRACE_MS));
+        context.on("framenavigated", (frame) => {
+          if (frame.parentFrame()) return;
+          const mine = ++navigation;
+          clearTimeout(grace);
+          if (signedOutUrl(site, frame.url(), origin)) {
+            signedOutAfterGrace();
+            return;
+          }
+          const selector = login.signedOutSelector;
+          if (!selector) return;
+          // login.signedOutSelector: a sign-in form rendered in place, in the page or mounted by its scripts (waited for up to
+          // the grace period, then the grace period itself runs).
+          void frame
+            .waitForLoadState("domcontentloaded")
+            .then(() => mountsForm(() => frame.content(), selector, () => mine === navigation))
+            .then((found) => {
+              if (found && mine === navigation) signedOutAfterGrace();
+            })
+            .catch(() => {});
+        });
+      }
+    });
+    const page = context.pages()[0] ?? (await context.newPage());
+    await refuseNever(site, context, (req, rule) => {
+      const request = requestLabel(req.method, req.url);
+      if (refreshGrant(site, req.method, req.url, bodyValue(req.body))) needed(req.method, req.url, rule, "login.refresh.from's refresh grant");
+      if (warned.has(request)) return;
+      warned.add(request);
+      (options.note ?? note)(
+        `the sign-in window sent a request site.never forbids (${request}, ${neverRuleLabel(rule)}: ${rule.why}); it was aborted and the sign-in goes on. ` +
+          "If the sign-in stalls, the host may be a sign-in provider: add it to login.hosts.",
+      );
+    });
+    page.goto(rebase(login.startUrl, site, env)).catch(() => {});
+    if (!options.headless) options.note?.(`waiting for sign-in at ${login.startUrl} (up to ${Math.round(timeoutMs / 60_000)} min)`);
+    const req = await done;
+    if (!req && conflict) throw conflict;
+    if (!req) return null;
+    const sent = await req.allHeaders().catch(() => req.headers());
+    const headers: Record<string, string> = {};
+    if (sent.authorization) headers.authorization = sent.authorization;
+    const cookies = await context.cookies([origin]).catch(() => []);
+    const jar = cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+    if (jar) headers.cookie = jar;
+    else if (sent.cookie) headers.cookie = sent.cookie;
+    if (refresh?.from && refresh.keep) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([keeping, new Promise<void>((resolve) => (timer = setTimeout(resolve, KEEP_WAIT_MS)))]);
+      clearTimeout(timer);
+    }
+    if (kept && unanswered === 0) return { headers, refresh: kept };
+    return exchanged ? { headers, exchanged: true } : { headers };
+  } finally {
+    await closeContext(context);
+  }
+}
+
+/** `<METHOD> <host><path>`, no query: how the sign-in window names a request site.never aborted. */
+function requestLabel(method: string, url: string): string {
+  const u = URL.canParse(url) ? new URL(url) : undefined;
+  return `${method} ${u ? `${u.host}${u.pathname}` : "?"}`;
+}
+
+/** A request body's text as keep and refreshGrant see it: parsed JSON, a form as an object, else undefined. */
+function bodyValue(raw: string | undefined): unknown {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return /^[^=&\s]+=/.test(raw) ? Object.fromEntries(new URLSearchParams(raw)) : undefined;
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "operation": "POST /ajax/webstorage/process_keys/",
+  "kind": "rest",
+  "effect": "write",
+  "resourceType": "xhr",
+  "host": "www.facebook.com",
+  "method": "POST",
+  "path": "/ajax/webstorage/process_keys/",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "content-type": "application/x-www-form-urlencoded",
+      "cookie": null,
+      "origin": null,
+      "referer": null,
+      "sec-ch-prefers-color-scheme": null,
+      "sec-ch-ua": null,
+      "sec-ch-ua-full-version-list": null,
+      "sec-ch-ua-mobile": null,
+      "sec-ch-ua-model": null,
+      "sec-ch-ua-platform": null,
+      "sec-ch-ua-platform-version": null,
+      "user-agent": null,
+      "x-asbd-id": null,
+      "x-fb-entry-nonce": null,
+      "x-fb-lsd": null
+    },
+    "query": {
+      "type": "object",
+      "fields": {
+        "state": {
+          "type": "string"
+        }
+      }
+    },
+    "body": {
+      "kind": "form",
+      "shape": {
+        "type": "record",
+        "values": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "responses": [],
+  "seen": 3,
+  "aborted": 3
+}

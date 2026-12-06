@@ -1,0 +1,431 @@
+// HTML Operations (#102): a page (or an HTML fragment, or HTML inside JSON) whose values the Contract
+// picks with CSS selectors, then parses with Zod like any other response.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { buildRequest, decodeBody } from "../src/runtime/call";
+import { extractHtml } from "../src/runtime/html";
+import { defineOperation } from "../src/runtime/operation";
+import { client, failure, fakeFetch, html as htmlResponse, makeDeps, makeSite, tempHome } from "./helpers";
+
+let home: ReturnType<typeof tempHome>;
+beforeEach(() => (home = tempHome()));
+afterEach(() => home.cleanup());
+
+// Sloppy server-rendered HTML, as a CGI script writes it: no </li>, no </p>, a <br> between words.
+const PAGE = `<!doctype html><html><head><title>Planted Title Value</title>
+<script type="application/ld+json">{"@type":"Event","name":"Planted Json Name"}</script></head>
+<body><h1 class="heading">Kalender</h1>
+<ul class="events">
+  <li class="event" data-id="ev-101"><h2 class="title">Koncert <i>i</i> parken</h2><time datetime="2026-12-01">1. dec</time><a href="/event/101">Læs</a><span class="tag">musik</span><span class="tag">gratis</span>
+  <li class="event" data-id="ev-102"><h2 class="title">Foredrag</h2><p class="where">Biblioteket<br>Sal 2<p class="extra">x
+</ul>
+<ul class="empty-list"></ul>
+</body></html>`;
+
+describe("extractHtml", () => {
+  test("text, attributes, all matches, lists in a container, the item itself, and implicit closes", () => {
+    const result = extractHtml(PAGE, {
+      heading: "h1.heading",
+      missing: ".nowhere",
+      events: {
+        each: "li.event",
+        in: "ul.events",
+        fields: {
+          id: { css: ":scope", attr: "data-id" },
+          title: "h2.title",
+          date: { css: "time", attr: "datetime" },
+          url: { css: "a", attr: "href" },
+          noAttr: { css: "a", attr: "title" },
+          tags: { css: ".tag", all: true },
+          where: "p.where",
+        },
+      },
+      ld: { css: 'script[type="application/ld+json"]', json: true },
+    });
+    expect(result).toEqual({
+      ok: true,
+      value: {
+        heading: "Kalender",
+        missing: null,
+        events: [
+          { id: "ev-101", title: "Koncert i parken", date: "2026-12-01", url: "/event/101", noAttr: null, tags: ["musik", "gratis"], where: null },
+          // The second <li> is not inside the first, and <p class="where"> ends at the next <p>.
+          { id: "ev-102", title: "Foredrag", date: null, url: null, noAttr: null, tags: [], where: "Biblioteket Sal 2" },
+        ],
+        ld: { "@type": "Event", name: "Planted Json Name" },
+      },
+    });
+  });
+
+  test("the page is parsed as a browser builds it: an open <p> ends at the next <li>, a fragment's <tr> stays a row", () => {
+    const page = `<ul class="n"><li class="i"><h3>A</h3><p class="when">x<li class="i"><h3>B</h3><p class="when">y</ul>`;
+    expect(extractHtml(page, { items: { each: "li.i", in: "ul.n", fields: { t: "h3", when: "p.when" } } })).toEqual({
+      ok: true,
+      value: { items: [{ t: "A", when: "x" }, { t: "B", when: "y" }] },
+    });
+    // An HTML fragment (the HTML inside a JSON answer) is parsed as a fragment, so table rows survive.
+    expect(extractHtml(`<tr class="r"><td>1<td>2<tr class="r"><td>3`, { rows: { each: "tr.r", fields: { cells: { css: "td", all: true } } } })).toEqual({
+      ok: true,
+      value: { rows: [{ cells: ["1", "2"] }, { cells: ["3"] }] },
+    });
+  });
+
+  test("text leaves out <noscript> markup, and <template> content is never matched, as in a browser (review)", () => {
+    const page = `<!doctype html><html><body><template><ul class="events"><li class="event"><h3 class="title"></h3></ul></template>
+<ul class="events"><li class="event"><div class="media"><noscript><img src="/a.jpg" alt="x"></noscript><h3 class="title">Real</h3></div></ul></body></html>`;
+    expect(extractHtml(page, { events: { each: "li.event", in: "ul.events", fields: { title: "h3.title", media: "div.media" } } })).toEqual({
+      ok: true,
+      value: { events: [{ title: "Real", media: "Real" }] },
+    });
+  });
+
+  test("block elements are a space between texts, as a browser shows them (review 2)", () => {
+    const page = "<div class='card'><article><span>A</span></article><section>B</section><ul><li>C</li></ul><table><tr><td>D</td></tr></table></div>";
+    expect(extractHtml(page, { t: "div.card" })).toEqual({ ok: true, value: { t: "A B C D" } });
+  });
+
+  test("lines: true reads the first match's visual lines, split at <br> and block boundaries (#124)", () => {
+    // A source newline inside a line is a space, nested inline elements stay on their line, empty lines are left out.
+    const page = `<div class="block"><h3>Group</h3><p><strong>Heading</strong><br>Name   one<br><br><a href="/a">Name
+two</a> and <a href="/b"><em>Name</em> three</a><br>Name four<br></p></div><div class="block"><p>Other</p></div>`;
+    expect(
+      extractHtml(page, {
+        p: { css: "div.block p", lines: true },
+        block: { css: "div.block", lines: true },
+        missing: { css: ".nowhere", lines: true },
+        items: { each: "div.block", fields: { lines: { css: ":scope", lines: true } } },
+      }),
+    ).toEqual({
+      ok: true,
+      value: {
+        p: ["Heading", "Name one", "Name two and Name three", "Name four"],
+        block: ["Group", "Heading", "Name one", "Name two and Name three", "Name four"],
+        missing: null,
+        items: [{ lines: ["Group", "Heading", "Name one", "Name two and Name three", "Name four"] }, { lines: ["Other"] }],
+      },
+    });
+    // lines reads the first match's text: with attr, all or json it is a type error, not a silent choice.
+    // @ts-expect-error
+    extractHtml(page, { x: { css: "p", lines: true, all: true } });
+    // @ts-expect-error
+    extractHtml(page, { x: { css: "a", lines: true, attr: "href" } });
+  });
+
+  test("lines: true is null when nothing matches, as text is, and [] when the element is there with no lines (#165)", () => {
+    const page = `<p class="streets"></p><p class="breaks"><br> <br></p>`;
+    expect(
+      extractHtml(page, {
+        gone: { css: "p.moved", lines: true },
+        empty: { css: "p.streets", lines: true },
+        breaks: { css: "p.breaks", lines: true },
+        inItem: { each: "p", fields: { gone: { css: "span", lines: true } } },
+      }),
+    ).toEqual({ ok: true, value: { gone: null, empty: [], breaks: [], inItem: [{ gone: null }, { gone: null }] } });
+  });
+
+  test("an empty list in a container that is there is an empty list, not Drift", () => {
+    expect(extractHtml(PAGE, { items: { each: "li", in: "ul.empty-list", fields: { t: "a" } } })).toEqual({ ok: true, value: { items: [] } });
+  });
+
+  test("a container that is gone is Drift at the list's path, not an empty list", () => {
+    expect(extractHtml(PAGE, { events: { each: "li", in: "ol.events", fields: { t: "h2" } } })).toEqual({ ok: false, path: "events", code: "no_match" });
+    const nested = extractHtml(PAGE, { events: { each: "li.event", fields: { parts: { each: "b", in: "div.parts", fields: { t: ":scope" } } } } });
+    expect(nested).toEqual({ ok: false, path: "events[].parts", code: "no_match" });
+  });
+
+  test("inline JSON that no longer parses is Drift; a selector the parser refuses is a Contract bug", () => {
+    expect(extractHtml("<script id='s'>{not json</script>", { s: { css: "#s", json: true } })).toEqual({ ok: false, path: "s", code: "invalid_json" });
+    expect(() => extractHtml(PAGE, { bad: "li[" })).toThrow(/selector/);
+  });
+});
+
+describe("jsVar: the JSON literal an inline script assigns to a variable (#112)", () => {
+  const wrap = (...scripts: string[]) => `<!doctype html><html><body>${scripts.map((s) => `<script>${s}</script>`).join("")}</body></html>`;
+  const events = { css: "script", jsVar: "recurringEvents" } as const;
+  const read = (page: string, field: { css: string; jsVar: string } = events) => extractHtml(page, { v: field });
+
+  test("reads the literal among other code, string-aware, from let/const/var and window.<name>", () => {
+    const page = `<!doctype html><html><body><script src="/x.js"></script><script>const locale = "da"; var recurringEventsOld = 1; let recurringEvents = [{"title":"Koncert [udsolgt]","note":"a \\"quoted\\" }","start":"2026-12-01"}]; function f(){ return "]"; }</script><script>window.state = {"page":{"n":2}};</script></body></html>`;
+    expect(extractHtml(page, { events, state: { css: "script", jsVar: "state" } })).toEqual({
+      ok: true,
+      value: { events: [{ title: "Koncert [udsolgt]", note: 'a "quoted" }', start: "2026-12-01" }], state: { page: { n: 2 } } },
+    });
+    expect(read(wrap("var recurringEvents=[1]"))).toEqual({ ok: true, value: { v: [1] } });
+    expect(read(wrap('const recurringEvents = {\n  "a": [1, {"b": null}]\n};'))).toEqual({ ok: true, value: { v: { a: [1, { b: null }] } } });
+  });
+
+  test("an assignment in a comment or a string is never read, and a literal that is not JSON hides no later one", () => {
+    for (const before of [
+      "// let recurringEvents = [];\n",
+      "/* window.recurringEvents = {} */",
+      "const s = 'var recurringEvents = [2]';",
+      'const s = "let recurringEvents = [2]";',
+      "const s = `var recurringEvents = [2]`;",
+      "var a = {q: 'x\"y'};",
+    ]) {
+      expect(read(wrap(`${before} let recurringEvents = [1];`)), before).toEqual({ ok: true, value: { v: [1] } });
+    }
+  });
+
+  test("the first script that assigns it wins; css narrows which scripts are read", () => {
+    const page = `<!doctype html><html><body><script id="first">var x = [1]</script><script id="second">var x = [2]</script></body></html>`;
+    expect(read(page, { css: "script", jsVar: "x" })).toEqual({ ok: true, value: { v: [1] } });
+    expect(read(page, { css: "script#second", jsVar: "x" })).toEqual({ ok: true, value: { v: [2] } });
+    // Two functions in one script: the first assignment, which the Capture marks (jsVarsRepeated) so a draft narrows it.
+    expect(read(wrap('function a(){ const data = {"a":1} } function b(){ const data = {"b":2} }'), { css: "script", jsVar: "data" })).toEqual({ ok: true, value: { v: { a: 1 } } });
+  });
+
+  test("a variable no script assigns a literal to is null, never a throw", () => {
+    for (const script of [
+      "var other = [1]",
+      "if (recurringEvents == [1]) {}",
+      "myrecurringEvents = [1]",
+      "var myrecurringEvents = [1]",
+      "obj.recurringEvents = [1]",
+      "recurringEvents = [1]",
+      "var recurringEvents = load();",
+    ]) {
+      expect(read(wrap(script)), script).toEqual({ ok: true, value: { v: null } });
+    }
+    expect(read("<p>no script</p>")).toEqual({ ok: true, value: { v: null } });
+    // The later assignment is itself a supported form, so it is read.
+    expect(read(wrap("var recurringEvents = load(); window.recurringEvents = [1]"))).toEqual({ ok: true, value: { v: [1] } });
+  });
+
+  test("a literal that is not JSON is Drift (invalid_json) at the field's path, in a list too", () => {
+    expect(read(wrap('let recurringEvents = [{title: "a"}];'))).toEqual({ ok: false, path: "v", code: "invalid_json" });
+    expect(read(wrap('let recurringEvents = [{"a":1}'))).toEqual({ ok: false, path: "v", code: "invalid_json" });
+    const list = `<ul><li><script>var d = {x: 1}</script></li></ul>`;
+    expect(extractHtml(list, { items: { each: "li", fields: { d: { css: "script", jsVar: "d" } } } })).toEqual({ ok: false, path: "items[].d", code: "invalid_json" });
+  });
+
+  test("a jsVar that is not a JavaScript variable name is a Contract bug; jsVar combines with no other option", () => {
+    expect(() => read(wrap("var x = [1]"), { css: "script", jsVar: "not-a-name" })).toThrow(/jsVar/);
+    // @ts-expect-error
+    extractHtml("", { v: { css: "script", jsVar: "x", all: true } });
+    // @ts-expect-error
+    extractHtml("", { v: { css: "script", jsVar: "x", attr: "src" } });
+    // @ts-expect-error
+    extractHtml("", { v: { css: "script", jsVar: "x", json: true } });
+    // @ts-expect-error
+    extractHtml("", { v: { css: "script", jsVar: "x", lines: true } });
+  });
+});
+
+const listEvents = defineOperation({
+  name: "GET /events",
+  effect: "read",
+  rest: { method: "GET", path: "/events", query: (v) => ({ "categories[]": v.categories, "dates[min]": v.from }) },
+  html: { fields: { events: { each: "li.event", in: "ul.events", fields: { title: "h2.title", date: { css: "time", attr: "datetime" } } } } },
+  variables: z.object({ categories: z.array(z.string()), from: z.string().optional() }),
+  response: z.object({ events: z.array(z.object({ title: z.string().min(1), date: z.string().nullable() })) }),
+});
+
+describe("an HTML Operation through the Client", () => {
+  test("asks for HTML, repeats an array query key, and returns the extracted values parsed by Zod", async () => {
+    const { fetch, calls } = fakeFetch(() => htmlResponse(PAGE));
+    const out = await client(makeSite(), makeDeps(fetch, home.dir).deps).call(listEvents, { categories: ["a", "b c"] });
+    expect(out).toEqual({ events: [{ title: "Koncert i parken", date: "2026-12-01" }, { title: "Foredrag", date: null }] });
+    expect(calls[0].headers.accept).toMatch(/^text\/html/);
+    // Arrays repeat their key, undefined is left out, as in a form body.
+    expect(calls[0].url).toBe("https://shop.example.test/events?categories%5B%5D=a&categories%5B%5D=b+c");
+  });
+
+  test("a changed layout is Drift with a Fingerprint that names the field, and no page value reaches the envelope", async () => {
+    const renamed = PAGE.replace('class="events"', 'class="calendar"');
+    const { fetch } = fakeFetch(() => htmlResponse(renamed));
+    const f = await failure(client(makeSite(), makeDeps(fetch, home.dir).deps).call(listEvents, { categories: [] }));
+    expect(f.kind).toBe("drift");
+    expect(f.fingerprint).toBe("acme:shop:GET /events:html:events:no_match");
+    const gone = PAGE.replaceAll('class="title"', 'class="name"');
+    const { fetch: fetch2 } = fakeFetch(() => htmlResponse(gone));
+    const g = await failure(client(makeSite(), makeDeps(fetch2, home.dir).deps).call(listEvents, { categories: [] }));
+    expect(g.fingerprint).toBe("acme:shop:GET /events:zod:events[].title:invalid_type");
+    for (const e of [f, g]) {
+      const text = JSON.stringify({ message: e.message, diff: e.diff, fingerprint: e.fingerprint });
+      for (const planted of ["Koncert", "Foredrag", "Biblioteket", "Planted", "2026-12-01"]) expect(text).not.toContain(planted);
+    }
+  });
+
+  test("a jsVar literal that is no longer JSON, or a variable that is gone, is Drift naming the field, with no page value (#112)", async () => {
+    const calendar = defineOperation({
+      name: "GET /calendar",
+      effect: "read",
+      rest: { method: "GET", path: "/calendar" },
+      html: { fields: { events: { css: "script", jsVar: "recurringEvents" } } },
+      variables: z.object({}),
+      response: z.object({ events: z.array(z.object({ title: z.string() })) }),
+    });
+    const page = (script: string) => `<!doctype html><html><body><h1>Kalender</h1><script>${script}</script></body></html>`;
+    const run = async (body: string) => {
+      const { fetch } = fakeFetch(() => htmlResponse(body));
+      return client(makeSite(), makeDeps(fetch, home.dir).deps).call(calendar, {});
+    };
+    expect(await run(page('let recurringEvents = [{"title":"Planted Koncert"}];'))).toEqual({ events: [{ title: "Planted Koncert" }] });
+    const notJson = await failure(run(page('let recurringEvents = [{title: "Planted Koncert"}];')));
+    expect(notJson.kind).toBe("drift");
+    expect(notJson.fingerprint).toBe("acme:shop:GET /calendar:html:events:invalid_json");
+    expect(notJson.diff).toEqual([{ path: "events", code: "invalid_json" }]);
+    const gone = await failure(run(page('let events = [{"title":"Planted Koncert"}];')));
+    expect(gone.kind).toBe("drift");
+    expect(gone.fingerprint).toBe("acme:shop:GET /calendar:zod:events:invalid_type");
+    for (const e of [notJson, gone]) expect(JSON.stringify({ message: e.message, diff: e.diff, fingerprint: e.fingerprint })).not.toContain("Planted");
+  });
+
+  test("an empty answer from a fragment endpoint is an empty fragment: no results, not Drift (review)", async () => {
+    const fragment = defineOperation({
+      name: "GET /search",
+      effect: "read",
+      rest: { method: "GET", path: "/search" },
+      html: { fields: { hits: { each: "li.hit", fields: { t: "a" } } } },
+      variables: z.object({}),
+      response: z.object({ hits: z.array(z.object({ t: z.string().nullable() })) }),
+    });
+    for (const res of [() => htmlResponse(""), () => new Response(null, { status: 204 })]) {
+      const { fetch } = fakeFetch(res);
+      expect(await client(makeSite(), makeDeps(fetch, home.dir).deps).call(fragment, {})).toEqual({ hits: [] });
+    }
+  });
+
+  test("an HTML answer whose text is also valid JSON (a bare count) is still HTML (review 3)", async () => {
+    const count = defineOperation({
+      name: "GET /cart/count",
+      effect: "read",
+      rest: { method: "GET", path: "/cart/count" },
+      html: { fields: { n: { css: "b", all: true } } },
+      variables: z.object({}),
+      response: z.object({ n: z.array(z.string()) }),
+    });
+    for (const text of ["3", "null", "[]"]) {
+      const { fetch } = fakeFetch(() => htmlResponse(text));
+      expect(await client(makeSite(), makeDeps(fetch, home.dir).deps).call(count, {})).toEqual({ n: [] });
+    }
+  });
+
+  test("a whole page with output before its doctype (a PHP notice) is still parsed as a page (review 3)", () => {
+    const page = `Notice: Undefined index x in /var/www/a.php on line 3\n<!DOCTYPE html><html><body class="home"><ul class="x"><li>A</li></ul></body></html>`;
+    expect(extractHtml(page, { items: { each: "li", in: "body.home ul.x", fields: { t: ":scope" } } })).toEqual({ ok: true, value: { items: [{ t: "A" }] } });
+  });
+
+  // An HTML Operation's page in a legacy encoding is decoded as a browser decodes it (#108): a BOM, the content-type's
+  // charset, else a <meta charset> or <meta http-equiv="Content-Type"> in the page, else UTF-8 or windows-1252.
+  const city = defineOperation({
+    name: "GET /by",
+    effect: "read",
+    rest: { method: "GET", path: "/by" },
+    html: { fields: { names: { css: "li", all: true } } },
+    variables: z.object({}),
+    response: z.object({ names: z.array(z.string()) }),
+  });
+  const latin1 = (text: string) => Uint8Array.from([...text].map((c) => c.charCodeAt(0)));
+  const answer = (bytes: Uint8Array<ArrayBuffer>, type: string) => () => new Response(bytes, { headers: { "content-type": type } });
+  const names = async (handler: () => Response) => {
+    const { fetch } = fakeFetch(handler);
+    return ((await client(makeSite(), makeDeps(fetch, home.dir).deps).call(city, {})) as { names: string[] }).names;
+  };
+
+  test("an ISO-8859-1 page whose only charset is a <meta http-equiv> keeps æ, ø and å (#108)", async () => {
+    const page = '<html><head><meta http-equiv="Content-Type" content="text/html;charset=iso-8859-1"/></head><body><ul><li>København</li><li>Århus</li></ul></body></html>';
+    expect(await names(answer(latin1(page), "text/html"))).toEqual(["København", "Århus"]);
+  });
+
+  test("the content-type's charset decides, then <meta charset>; an unknown label leaves it to the page (#108)", async () => {
+    expect(await names(answer(latin1("<ul><li>Ærø</li></ul>"), "text/html; charset=windows-1252"))).toEqual(["Ærø"]);
+    expect(await names(answer(latin1('<meta charset="ISO-8859-1"><ul><li>Ærø</li></ul>'), "text/html"))).toEqual(["Ærø"]);
+    // The header wins over a page that says something else, as in a browser.
+    const utf8 = new TextEncoder().encode('<meta charset="iso-8859-1"><ul><li>Ærø</li></ul>');
+    expect(await names(answer(utf8, "text/html; charset=utf-8"))).toEqual(["Ærø"]);
+    expect(await names(answer(new TextEncoder().encode("<ul><li>Ærø</li></ul>"), "text/html; charset=not-a-charset"))).toEqual(["Ærø"]);
+    expect(await names(answer(new TextEncoder().encode("<ul><li>Ærø</li></ul>"), "text/html"))).toEqual(["Ærø"]);
+  });
+
+  test("decoding follows the browser's order: BOM, the content-type, the page's meta, else UTF-8 or windows-1252 (#108, review 1)", () => {
+    const utf8 = (t: string) => new TextEncoder().encode(t);
+    // A label the decoder does not know is ignored, and the page's meta decides.
+    expect(decodeBody(latin1('<meta charset="iso-8859-1">Ærø'), "text/html; charset=bogus")).toBe('<meta charset="iso-8859-1">Ærø');
+    // A byte-order mark outranks the header and the meta, and is not part of the text.
+    expect(decodeBody(Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8("Ærø")]), "text/html; charset=iso-8859-1")).toBe("Ærø");
+    expect(decodeBody(Uint8Array.from([0xff, 0xfe, ...[..."Ærø"].flatMap((c) => [c.charCodeAt(0), 0])]), "text/html")).toBe("Ærø");
+    // No declaration at all: UTF-8 when the bytes are UTF-8, else windows-1252, as Chrome settles on for a Western page.
+    expect(decodeBody(latin1("<p>Ærø</p>"), "text/html")).toBe("<p>Ærø</p>");
+    expect(decodeBody(utf8("<p>Ærø</p>"), "text/html")).toBe("<p>Ærø</p>");
+    // A meta that names UTF-16 means UTF-8 (the page could not be read to find it otherwise); x-user-defined is windows-1252.
+    expect(decodeBody(utf8('<meta charset="utf-16"><p>Ærø</p>'), "text/html")).toBe('<meta charset="utf-16"><p>Ærø</p>');
+    // A charset inside a script or a comment is not the page's.
+    const page = '<!-- <meta charset=iso-8859-1> --><script>x="<meta charset=iso-8859-1>"</script><meta charset="utf-8">Ærø';
+    expect(decodeBody(utf8(page), "text/html")).toBe(page);
+    // A single-quoted charset in the header counts.
+    expect(decodeBody(latin1("Ærø"), "text/html; charset='iso-8859-1'")).toBe("Ærø");
+  });
+
+  test("a JSON Operation is read as UTF-8 whatever its label says, as the frontend's fetch().json() reads it (#108, review 2)", async () => {
+    const getBy = defineOperation({ name: "GET /api/by", effect: "read", rest: { method: "GET", path: "/api/by" }, variables: z.object({}), response: z.object({ by: z.string() }) });
+    for (const type of ["text/html; charset=ISO-8859-1", "text/plain;charset=ISO-8859-1", "application/json; charset=iso-8859-1"]) {
+      const { fetch } = fakeFetch(() => new Response(new TextEncoder().encode('{"by":"Ærø"}'), { headers: { "content-type": type } }));
+      expect(await client(makeSite(), makeDeps(fetch, home.dir).deps).call(getBy, {})).toEqual({ by: "Ærø" });
+    }
+  });
+
+  test("a UTF-8 page with one stray byte stays UTF-8; only a page whose non-ASCII bytes are mostly invalid UTF-8 is windows-1252 (#108, review 2)", () => {
+    const utf8 = new TextEncoder().encode("<p>København, Århus, Ærø og Ølstykke</p>");
+    const stray = Uint8Array.from([...utf8.subarray(0, 3), 0xff, ...utf8.subarray(3)]);
+    expect(decodeBody(stray, "text/html")).toContain("København, Århus, Ærø og Ølstykke");
+  });
+
+  test("only a meta's charset attribute, or an http-equiv Content-Type's content, names the page's charset (#108, review 2)", () => {
+    const page = '<meta name="description" content="Notes on charset=iso-8859-1 pages"><meta charset="utf-8"><p>Ærø</p>';
+    expect(decodeBody(new TextEncoder().encode(page), "text/html")).toBe(page);
+    const latin = '<meta content="text/html; charset=iso-8859-1" http-equiv="Content-Type"><p>Ærø</p>';
+    expect(decodeBody(latin1(latin), "text/html")).toBe(latin);
+  });
+
+  test("an HTML Operation whose answer is a JSON string of HTML gets the string, unescaped (#108, review 3)", async () => {
+    const { fetch } = fakeFetch(() => new Response(JSON.stringify("<ul><li>København</li><li>B \"x\"</li></ul>"), { headers: { "content-type": "application/json" } }));
+    expect(await client(makeSite(), makeDeps(fetch, home.dir).deps).call(city, {})).toEqual({ names: ["København", 'B "x"'] });
+  });
+
+  test("a meta with an unknown label is skipped, an XML declaration names an XML page's charset, a <!-- in a script hides no meta, and a tie is windows-1252 (#108, review 3)", () => {
+    const l2 = Uint8Array.from([..."<meta charset=\"latin-2x\"><meta charset=\"iso-8859-2\"><p>"].map((c) => c.charCodeAt(0)).concat([0xb3, 0xb6]));
+    expect(decodeBody(l2, "text/html")).toContain("łś");
+    expect(decodeBody(latin1('<?xml version="1.0" encoding="ISO-8859-1"?><r>Ærø</r>'), "application/xml")).toBe('<?xml version="1.0" encoding="ISO-8859-1"?><r>Ærø</r>');
+    expect(decodeBody(latin1('<?xml version="1.0" encoding="ISO-8859-1"?><html><p>Ærø</p></html>'), "application/xhtml+xml")).toContain("Ærø");
+    const head = '<script>if(a<!--b){}</script><meta charset="iso-8859-1"><p>Ærø</p>';
+    expect(decodeBody(latin1(head), "text/html")).toBe(head);
+    expect(decodeBody(Uint8Array.from([0x3c, 0x70, 0x3e, 0xc3, 0xa6, 0x20, 0xf8, 0x3c, 0x2f, 0x70, 0x3e]), "text/html")).toBe("<p>Ã¦ ø</p>");
+  });
+
+  test("a page that now answers JSON is Drift (not_html), never a bug", async () => {
+    const { fetch } = fakeFetch(() => new Response(JSON.stringify({ events: [] }), { headers: { "content-type": "application/json" } }));
+    const f = await failure(client(makeSite(), makeDeps(fetch, home.dir).deps).call(listEvents, { categories: [] }));
+    expect(f.fingerprint).toBe("acme:shop:GET /events:html::not_html");
+  });
+
+  test("html.from picks the HTML out of a JSON answer (Drupal's /views/ajax) and keeps asking for JSON", async () => {
+    const viewsAjax = defineOperation({
+      name: "GET /views/ajax",
+      effect: "read",
+      rest: { method: "GET", path: "/views/ajax" },
+      html: {
+        from: (body) => z.array(z.object({ command: z.string(), data: z.unknown().optional() })).parse(body).find((c) => c.command === "insert")?.data,
+        fields: { titles: { css: "h2.title", all: true } },
+      },
+      variables: z.object({}),
+      response: z.object({ titles: z.array(z.string()).min(1) }),
+    });
+    const commands = [{ command: "settings", settings: {} }, { command: "insert", data: PAGE }];
+    const { fetch, calls } = fakeFetch(() => new Response(JSON.stringify(commands), { headers: { "content-type": "application/json" } }));
+    expect(await client(makeSite(), makeDeps(fetch, home.dir).deps).call(viewsAjax, {})).toEqual({ titles: ["Koncert i parken", "Foredrag"] });
+    expect(calls[0].headers.accept).toBe("application/json");
+    // The JSON no longer carries the HTML where `from` looks: Drift at `from`, whether from throws or finds nothing.
+    for (const body of [[{ command: "settings" }], { unexpected: true }]) {
+      const { fetch: f2 } = fakeFetch(() => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } }));
+      const f = await failure(client(makeSite(), makeDeps(f2, home.dir).deps).call(viewsAjax, {}));
+      expect(f.fingerprint).toBe("acme:shop:GET /views/ajax:html:from:not_html");
+    }
+  });
+
+  test("an HTML Operation asks for HTML even when the session carries an accept header", () => {
+    const r = buildRequest(listEvents, { categories: [] }, { origin: "https://x.test", headers: { Accept: "application/json" } });
+    expect(r.headers.accept).toMatch(/^text\/html/);
+  });
+});

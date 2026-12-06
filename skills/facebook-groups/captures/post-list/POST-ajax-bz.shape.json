@@ -1,0 +1,97 @@
+{
+  "operation": "POST /ajax/bz",
+  "kind": "rest",
+  "effect": "write",
+  "resourceType": "xhr",
+  "host": "www.facebook.com",
+  "method": "POST",
+  "path": "/ajax/bz",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "content-type": "multipart/form-data",
+      "cookie": null,
+      "origin": null,
+      "referer": null,
+      "sec-ch-prefers-color-scheme": null,
+      "sec-ch-ua": null,
+      "sec-ch-ua-full-version-list": null,
+      "sec-ch-ua-mobile": null,
+      "sec-ch-ua-model": null,
+      "sec-ch-ua-platform": null,
+      "sec-ch-ua-platform-version": null,
+      "user-agent": null,
+      "x-asbd-id": null,
+      "x-fb-entry-nonce": null,
+      "x-fb-lsd": null
+    },
+    "query": {
+      "type": "object",
+      "fields": {
+        "__a": {
+          "type": "string"
+        },
+        "__aaid": {
+          "type": "string"
+        },
+        "__ccg": {
+          "type": "string"
+        },
+        "__comet_req": {
+          "type": "string"
+        },
+        "__crn": {
+          "type": "string"
+        },
+        "__hs": {
+          "type": "string"
+        },
+        "__hsi": {
+          "type": "string"
+        },
+        "__req": {
+          "type": "string"
+        },
+        "__rev": {
+          "type": "string"
+        },
+        "__s": {
+          "type": "string"
+        },
+        "__spin_b": {
+          "type": "string"
+        },
+        "__spin_r": {
+          "type": "string"
+        },
+        "__spin_t": {
+          "type": "string"
+        },
+        "__user": {
+          "type": "string"
+        },
+        "dpr": {
+          "type": "string"
+        },
+        "jazoest": {
+          "type": "string"
+        },
+        "lsd": {
+          "type": "string"
+        },
+        "ph": {
+          "type": "string"
+        },
+        "qpl_active_flow_ids": {
+          "type": "string"
+        }
+      }
+    },
+    "body": {
+      "kind": "multipart"
+    }
+  },
+  "responses": [],
+  "seen": 32,
+  "aborted": 32
+}

@@ -1,0 +1,71 @@
+{
+  "operation": "POST /ajax/qm/",
+  "kind": "rest",
+  "effect": "write",
+  "resourceType": "ping",
+  "host": "www.facebook.com",
+  "method": "POST",
+  "path": "/ajax/qm/",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "content-type": "application/x-www-form-urlencoded",
+      "origin": null,
+      "referer": null,
+      "sec-ch-prefers-color-scheme": null,
+      "sec-ch-ua": null,
+      "sec-ch-ua-full-version-list": null,
+      "sec-ch-ua-mobile": null,
+      "sec-ch-ua-model": null,
+      "sec-ch-ua-platform": null,
+      "sec-ch-ua-platform-version": null,
+      "user-agent": null
+    },
+    "query": {
+      "type": "object",
+      "fields": {
+        "__a": {
+          "type": "string"
+        },
+        "__user": {
+          "type": "string"
+        },
+        "__comet_req": {
+          "type": "string"
+        },
+        "jazoest": {
+          "type": "string"
+        }
+      }
+    },
+    "body": {
+      "kind": "form",
+      "shape": {
+        "type": "object",
+        "fields": {
+          "event_id": {
+            "type": "string"
+          },
+          "marker_page_time": {
+            "type": "string"
+          },
+          "script_path": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "string"
+          },
+          "client_start": {
+            "type": "string"
+          },
+          "lsd": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "responses": [],
+  "seen": 1,
+  "aborted": 1
+}

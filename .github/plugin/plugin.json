@@ -1,0 +1,17 @@
+{
+  "name": "facebook-groups",
+  "description": "Read the newest posts in public Facebook groups, signed out.",
+  "version": "0.1.0",
+  "author": {
+    "name": "hoaj"
+  },
+  "repository": "https://github.com/hoaj/facebook-groups-plugin",
+  "keywords": [
+    "facebook-groups"
+  ],
+  "skills": [
+    "./skills/facebook-groups",
+    "./skills/facebook-groups-deploy",
+    "./skills/facebook-groups-feedback"
+  ]
+}

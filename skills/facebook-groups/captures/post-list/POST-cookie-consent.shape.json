@@ -1,0 +1,116 @@
+{
+  "operation": "POST /cookie/consent/",
+  "kind": "rest",
+  "effect": "write",
+  "resourceType": "xhr",
+  "host": "www.facebook.com",
+  "method": "POST",
+  "path": "/cookie/consent/",
+  "request": {
+    "headers": {
+      "accept": "*/*",
+      "content-type": "application/x-www-form-urlencoded",
+      "cookie": null,
+      "origin": null,
+      "referer": null,
+      "sec-ch-prefers-color-scheme": null,
+      "sec-ch-ua": null,
+      "sec-ch-ua-full-version-list": null,
+      "sec-ch-ua-mobile": null,
+      "sec-ch-ua-model": null,
+      "sec-ch-ua-platform": null,
+      "sec-ch-ua-platform-version": null,
+      "user-agent": null,
+      "x-asbd-id": null,
+      "x-fb-entry-nonce": null,
+      "x-fb-lsd": null,
+      "x-fb-qpl-active-flows": null
+    },
+    "body": {
+      "kind": "form",
+      "shape": {
+        "type": "object",
+        "fields": {
+          "accept_only_essential": {
+            "type": "string"
+          },
+          "consent_to_everything": {
+            "type": "string"
+          },
+          "__aaid": {
+            "type": "string"
+          },
+          "__user": {
+            "type": "string"
+          },
+          "__a": {
+            "type": "string"
+          },
+          "__req": {
+            "type": "string"
+          },
+          "__hs": {
+            "type": "string"
+          },
+          "dpr": {
+            "type": "string"
+          },
+          "__ccg": {
+            "type": "string"
+          },
+          "__rev": {
+            "type": "string"
+          },
+          "__s": {
+            "type": "string"
+          },
+          "__hsi": {
+            "type": "string"
+          },
+          "__dyn": {
+            "type": "string"
+          },
+          "__csr": {
+            "type": "string"
+          },
+          "__hsdp": {
+            "type": "string"
+          },
+          "__hblp": {
+            "type": "string"
+          },
+          "__sjsp": {
+            "type": "string"
+          },
+          "__comet_req": {
+            "type": "string"
+          },
+          "lsd": {
+            "type": "string"
+          },
+          "jazoest": {
+            "type": "string"
+          },
+          "__spin_r": {
+            "type": "string"
+          },
+          "__spin_b": {
+            "type": "string"
+          },
+          "__spin_t": {
+            "type": "string"
+          },
+          "__crn": {
+            "type": "string"
+          },
+          "qpl_active_flow_ids": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "responses": [],
+  "seen": 1,
+  "aborted": 1
+}
