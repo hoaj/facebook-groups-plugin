@@ -59,14 +59,20 @@ export default defineOperation({
       }
       // Past the wall: the next page, again and again, from the last answer's cursor. Each answer is collected like the
       // page's own, so the Contract reads it the same way.
+      // The posts read so far, and the time of the last one in feed order: the oldest the feed has reached (a pinned
+      // old post earlier in an answer does not count).
       const seen = new Map<string, number>();
-      const add = (docs: unknown[]) => storiesIn(docs).forEach((s) => seen.set(s.id, s.time));
+      let reached: number | undefined;
+      const add = (docs: unknown[]) => {
+        const found = storiesIn(docs);
+        found.forEach((s) => seen.set(s.id, s.time));
+        reached = found.at(-1)?.time ?? reached;
+      };
       const read = await Promise.all(texts);
       read.forEach((t) => add(jsonDocuments(t) ?? []));
       let cursor = nextCursor(jsonDocuments(read.at(-1) ?? "") ?? []);
       for (let calls = 0; template && cursor; calls++) {
-        const oldest = seen.size > 0 ? Math.min(...seen.values()) : undefined;
-        if (!wantsMore({ count: seen.size, oldest, calls }, { limit, since })) break;
+        if (!wantsMore({ count: seen.size, oldest: reached, calls }, { limit, since })) break;
         const body = withCursor(template.body, cursor);
         if (!body) break;
         const text = await page.evaluate(

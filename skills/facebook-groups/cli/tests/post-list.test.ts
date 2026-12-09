@@ -36,6 +36,12 @@ test("reachedSince is false when every post read is newer than --since, or --lim
   expect(capped.reachedSince).toBe(false);
 });
 
+test("an old post out of feed order (a pinned post first) does not make a short reading look whole", async () => {
+  const out = await run({ since: iso(1000) }, [500, 1300, 1200]);
+  expect(out.posts.map((p) => p.time)).toEqual([iso(1300), iso(1200)]);
+  expect(out.reachedSince).toBe(false);
+});
+
 test("reachedSince is null without --since", async () => {
   expect((await run({}, [1300])).reachedSince).toBeNull();
 });

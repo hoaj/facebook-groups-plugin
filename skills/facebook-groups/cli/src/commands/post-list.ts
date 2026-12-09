@@ -69,9 +69,12 @@ export default defineCommand({
       .map((s) => toPost(s, { url, inputUrl, title: read.title }))
       .filter((p) => after === undefined || Date.parse(p.time) > after)
       .sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
-    // Whether every post after --since is here: the reading saw one written at or before it, and --limit cut none off.
-    // A caller that keeps a watermark tells a quiet group (nothing new, reached) from a reading that fell short.
-    const reachedSince = after === undefined ? null : read.stories.some((s) => s.creation_time * 1000 <= after) && newer.length <= cap;
+    // Whether every post after --since is here: the feed is read newest first, so its last story is the oldest the
+    // reading reached; at or before --since, nothing newer is missing (unless --limit cut it off). Not any old story:
+    // a pinned post can sit before the feed. A caller that keeps a watermark tells a quiet group (nothing new,
+    // reached) from a reading that fell short.
+    const last = read.stories.at(-1);
+    const reachedSince = after === undefined ? null : last !== undefined && last.creation_time * 1000 <= after && newer.length <= cap;
     return { group: { url, title: read.title }, posts: newer.slice(0, cap), reachedSince };
   },
 });
