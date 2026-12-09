@@ -67,6 +67,18 @@ describe("a page read in the Client", () => {
     expect(urls).toEqual(["https://shop.example.test/feed/abc"]);
   });
 
+  test("steps get the call's variables, so a read can decide how far to go", async () => {
+    const got: unknown[] = [];
+    const op = defineOperation({ ...feed, page: { ...feed.page!, steps: async (_page, _collected, variables) => void got.push(variables) } });
+    const { deps } = makeDeps(fakeFetch(() => new Response("no fetch in a page read", { status: 500 })).fetch, home.dir);
+    deps.pageRead = async (_url, contract) => {
+      await contract.steps?.({} as never, () => 0);
+      return { status: 200, html: "<title>Group</title>", answers: [] };
+    };
+    await client(makeSite(), deps).call(op, { id: "abc" });
+    expect(got).toEqual([{ id: "abc" }]);
+  });
+
   test("a collected answer that is no JSON is Drift", async () => {
     const { c } = withPage({ status: 200, html: "<title>Group</title>", answers: [{ url: "x", status: 200, text: "<html>busy</html>" }] });
     const f = await failure(c.call(feed, { id: "abc" }));

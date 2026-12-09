@@ -88,8 +88,11 @@ export type PageContract = {
    * not on every read. Each run still starts from a fresh profile: no cookie or storage carries over.
    */
   cache?: boolean;
-  /** Drives the loaded page as a visitor would (close a dialog, scroll). `collected()` counts the answers kept so far. */
-  steps?(page: Page, collected: () => number): Promise<void>;
+  /**
+   * Drives the loaded page as a visitor would (close a dialog, scroll). `collected()` counts the answers kept so far;
+   * `variables` are the Operation's, as the call validated them (how far to read, say).
+   */
+  steps?(page: Page, collected: () => number, variables?: unknown): Promise<void>;
 };
 
 export const defineOperation =<V extends z.ZodType, R extends z.ZodType>(op: Operation<V, R>): Operation<V, R> => op;

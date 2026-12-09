@@ -1007,7 +1007,10 @@ export class Client {
   private async send(op: Operation, vars: unknown, prebuilt?: Request): Promise<Answer> {
     const session = this.session ?? (await this.ensureSession());
     const req = prebuilt ? withSessionHeaders(op, prebuilt, session.headers) : buildRequest(op, vars, { origin: this.origin, graphqlPath: this.site.graphqlPath, headers: session.headers });
-    if (op.page) return this.readPage(op, op.page, req);
+    if (op.page) {
+      const steps = op.page.steps;
+      return this.readPage(op, steps ? { ...op.page, steps: (page, collected) => steps(page, collected, vars) } : op.page, req);
+    }
     const delays = this.deps.retryDelays;
     for (let attempt = 0; ; attempt++) {
       let res: Answer | undefined;

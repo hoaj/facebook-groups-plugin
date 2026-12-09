@@ -2,7 +2,7 @@
 name: facebook-groups-feedback
 description: Files a problem with the facebook-groups plugin as a GitHub issue on hoaj/facebook-groups-plugin, after the user approves the text. Use when a facebook-groups CLI exits 3 (drift) or 1 (bug), when the plugin keeps being refused as automated traffic (exit 5 with `blocked`; a bug) or cannot do a Task the user needs (a feature request), or when the user says "report this" about it. Not for exit 2 (input), 4 (session) or other exit 5 (network).
 ---
-<!-- version: 0.1.1 -->
+<!-- version: 0.2.0 -->
 
 # facebook-groups feedback
 

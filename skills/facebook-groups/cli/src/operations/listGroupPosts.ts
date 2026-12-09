@@ -3,10 +3,14 @@
 // answers of the feed's own GraphQL calls (CometGroupDiscussionRootSuccessQuery, then GroupsCometFeedRegularStoriesPaginationQuery
 // as the visitor scrolls), sent as persisted queries with per-page tokens. So this is a page read: the page is opened
 // in Chrome, signed out, its sign-in dialog closed and the feed scrolled until Facebook shows its "See more on Facebook"
-// wall (9–13 posts, measured 2026-12-06), and the stories are found in all of it.
+// wall (9–13 posts, measured 2026-12-06). Past the wall the page asks for no more, but the feed's pagination query
+// still answers signed out: the steps send it again from the same page with the last end_cursor (lib/paging.ts) until
+// `limit` posts, a post older than `since`, or no next page. The stories are found in all of it.
 import { z } from "zod";
 import { defineOperation } from "../runtime/operation";
 import { findStories, story } from "../lib/posts";
+import { DEFAULT_LIMIT, nextCursor, PAGINATION, REPLAY_HEADERS, storiesIn, wantsMore, withCursor } from "../lib/paging";
+import { jsonDocuments } from "../runtime/page-read";
 
 /** The feed's own calls: Facebook names each persisted query in this header. */
 const FEED = /^(CometGroupDiscussionRootSuccessQuery|GroupsCometFeedRegularStoriesPaginationQuery)$/;
@@ -25,7 +29,18 @@ export default defineOperation({
     // Facebook's scripts and styles (80% of a reading, measured 2026-12-06) come from the cache.
     block: ["image", "media", "font", /^https:\/\/scontent[^/]*\.fbcdn\.net\//, /^https:\/\/video[^/]*\.fbcdn\.net\//],
     cache: true,
-    steps: async (page, collected) => {
+    steps: async (page, collected, variables) => {
+      const { limit = DEFAULT_LIMIT, since } = (variables ?? {}) as { limit?: number; since?: number };
+      // The feed's own pagination request and its answers, kept to send it again past the wall.
+      let template: { body: string; headers: Record<string, string> } | undefined;
+      const texts: Promise<string>[] = [];
+      page.on("response", (r) => {
+        const h = r.request().headers();
+        if (h["x-fb-friendly-name"] !== PAGINATION) return;
+        const body = r.request().postData();
+        if (body) template = { body, headers: Object.fromEntries(REPLAY_HEADERS.flatMap((k) => (h[k] ? [[k, h[k]!]] : []))) };
+        texts.push(r.text().catch(() => ""));
+      });
       // Scroll until no new feed answer came three times in a row (the wall stops the feed), but at least six rounds:
       // from the cache the page is ready before its feed is.
       let last = -1;
@@ -42,9 +57,40 @@ export default defineOperation({
         still = n === last ? still + 1 : 0;
         last = n;
       }
+      // Past the wall: the next page, again and again, from the last answer's cursor. Each answer is collected like the
+      // page's own, so the Contract reads it the same way.
+      const seen = new Map<string, number>();
+      const add = (docs: unknown[]) => storiesIn(docs).forEach((s) => seen.set(s.id, s.time));
+      const read = await Promise.all(texts);
+      read.forEach((t) => add(jsonDocuments(t) ?? []));
+      let cursor = nextCursor(jsonDocuments(read.at(-1) ?? "") ?? []);
+      for (let calls = 0; template && cursor; calls++) {
+        const oldest = seen.size > 0 ? Math.min(...seen.values()) : undefined;
+        if (!wantsMore({ count: seen.size, oldest, calls }, { limit, since })) break;
+        const body = withCursor(template.body, cursor);
+        if (!body) break;
+        const text = await page.evaluate(
+          async ({ body, headers }) => {
+            const r = await fetch("/api/graphql/", { method: "POST", body, headers, credentials: "include" });
+            return r.ok ? r.text() : "";
+          },
+          { body, headers: template.headers },
+        );
+        const docs = jsonDocuments(text) ?? [];
+        const before = seen.size;
+        add(docs);
+        if (seen.size === before) break; // no new post: the feed has ended, or Facebook stopped answering
+        cursor = nextCursor(docs);
+      }
     },
   },
-  variables: z.object({ group: z.string().regex(/^[A-Za-z0-9._-]+$/) }),
+  variables: z.object({
+    group: z.string().regex(/^[A-Za-z0-9._-]+$/),
+    /** Read past the sign-in wall until a post older than this (milliseconds since 1970). */
+    since: z.number().optional(),
+    /** Read past the sign-in wall until about this many posts. */
+    limit: z.number().int().positive().optional(),
+  }),
   needs: { group: { value: "kollektiverikobenhavn" } },
   response: z
     .object({
