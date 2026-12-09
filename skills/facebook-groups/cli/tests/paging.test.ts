@@ -11,6 +11,10 @@ describe("nextCursor", () => {
     expect(nextCursor([...answer([], { end_cursor: "c1", has_next_page: true }), ...answer([], { end_cursor: "c2", has_next_page: true })])).toBe("c2");
   });
 
+  test("a later page_info with no next page (a nested list's) does not hide the feed's cursor", () => {
+    expect(nextCursor([...answer([], { end_cursor: "c1", has_next_page: true }), { comments: { page_info: { end_cursor: "k", has_next_page: false } } }])).toBe("c1");
+  });
+
   test("none when the feed has ended or carries no page_info", () => {
     expect(nextCursor(answer([], { end_cursor: "c1", has_next_page: false }))).toBeUndefined();
     expect(nextCursor([{ data: {} }])).toBeUndefined();

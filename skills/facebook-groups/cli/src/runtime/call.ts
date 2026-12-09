@@ -1065,6 +1065,7 @@ export class Client {
     }
     const answers: unknown[] = [];
     for (const a of seen.answers) {
+      if (a.status >= 400) continue; // an answer that failed (an error page) carries nothing to read
       const docs = jsonDocuments(a.text);
       if (!docs) return this.fail(op, "zod", "answers", "not_json", "an answer the page got is no longer JSON");
       answers.push(...docs);

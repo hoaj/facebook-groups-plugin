@@ -23,19 +23,15 @@ export const REPLAY_HEADERS = ["content-type", "x-fb-friendly-name", "x-fb-lsd",
 /** The cursor of the next page in a feed answer's documents: the last page_info that has a next page, else undefined. */
 export function nextCursor(docs: unknown[]): string | undefined {
   let cursor: string | undefined;
-  let more = false;
   const walk = (x: unknown, depth: number): void => {
     if (depth > 60 || !x || typeof x !== "object") return;
     if (Array.isArray(x)) return x.forEach((y) => walk(y, depth + 1));
     const v = x as Obj;
-    if (typeof v.end_cursor === "string" && "has_next_page" in v) {
-      cursor = v.end_cursor;
-      more = v.has_next_page === true;
-    }
+    if (typeof v.end_cursor === "string" && v.has_next_page === true) cursor = v.end_cursor;
     for (const y of Object.values(v)) walk(y, depth + 1);
   };
   docs.forEach((d) => walk(d, 0));
-  return more && cursor ? cursor : undefined;
+  return cursor;
 }
 
 /** The post ids and creation times (seconds) of the stories in a feed answer's documents. */

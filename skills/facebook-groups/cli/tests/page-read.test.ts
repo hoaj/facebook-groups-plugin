@@ -86,6 +86,18 @@ describe("a page read in the Client", () => {
     expect(f.fingerprint).toContain(":zod:answers:not_json");
   });
 
+  test("an answer that failed (a 5xx error page) carries nothing to read: it is skipped, not Drift", async () => {
+    const { c } = withPage({
+      status: 200,
+      html: "<title>Group</title>",
+      answers: [
+        { url: "x", status: 200, text: '{"n":1}' },
+        { url: "y", status: 502, text: "<html>Sorry, something went wrong</html>" },
+      ],
+    });
+    expect(await c.call(feed, { id: "abc" })).toEqual({ html: { title: "Group" }, answers: [{ n: 1 }] });
+  });
+
   test("a changed answer is zod Drift, a moved page element html Drift", async () => {
     const changed = withPage({ status: 200, html: "<title>Group</title>", answers: [{ url: "x", status: 200, text: '{"n":"one"}' }] });
     expect((await failure(changed.c.call(feed, { id: "abc" }))).fingerprint).toContain(":zod:answers[].n:");
