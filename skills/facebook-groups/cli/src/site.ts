@@ -8,7 +8,7 @@ export default defineSite({
   plugin: "facebook-groups",
   skill: "facebook-groups",
   repo: "hoaj/facebook-groups-plugin",
-  version: "0.1.0",
+  version: "0.1.1",
   generatedWith: "0.35.1",
   origin: "https://www.facebook.com",
   auth: "none" as Auth,

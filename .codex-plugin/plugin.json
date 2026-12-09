@@ -1,7 +1,7 @@
 {
   "name": "facebook-groups",
   "description": "Read the newest posts in public Facebook groups, signed out.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "hoaj"
   },

@@ -113,3 +113,14 @@ describe("listGroupPosts' Contract", () => {
     expect(read([bare("1"), bare("2"), bare("3")]).success).toBe(false);
   });
 });
+
+describe("listGroupPosts' page read", () => {
+  test("blocks photos and a video post's segments, not Facebook's scripts", async () => {
+    const op = (await import("../src/operations/listGroupPosts")).default;
+    const { blocks } = await import("../src/runtime/page-read");
+    const r = (type: string, url: string) => ({ resourceType: () => type, url: () => url });
+    expect(blocks(op.page!, r("fetch", "https://video.fcph1-1.fna.fbcdn.net/o1/v/t2/f2/m366/abc.mp4"))).toBe(true);
+    expect(blocks(op.page!, r("xhr", "https://scontent.fcph1-1.fna.fbcdn.net/v/t39/photo.jpg"))).toBe(true);
+    expect(blocks(op.page!, r("script", "https://static.xx.fbcdn.net/rsrc.php/v4/yK/r/app.js"))).toBe(false);
+  });
+});

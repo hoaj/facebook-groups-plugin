@@ -3,12 +3,13 @@
 // calls carry, sent with tokens or ids the CLI cannot make. The page may send GETs and the collected requests; every
 // other request that is no GET is aborted, so it cannot write, and site.never is enforced on every request and hop.
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, unlinkSync, writeSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BrowserContext, Page, Request, Response } from "playwright-core";
 import { blockSignal, SIGN_IN_WALL } from "./bot-wall";
 import { closeContext, launchInMemory, launchWithDiskCache, onSignInWall, runsHeadless, type Refuse } from "./chrome-context";
 import { parsedBody } from "./decode-body";
+import { relayedBytes } from "./proxy-relay";
 import { Failure } from "./envelope";
 import { forbiddenRequest, neverRuleLabel } from "./never";
 import type { PageContract } from "./operation";
@@ -70,6 +71,7 @@ async function guardPage(context: BrowserContext, page: Page, contract: PageCont
  * network. A bot wall's answer, or a page that ended on site.signInWall, is `blocked`.
  */
 export async function pageRead(site: Site, env: Env, url: string, contract: PageContract, note: (message: string) => void): Promise<PageSeen> {
+  const before = relayedBytes();
   const { context, done } = await openChrome(site, env, contract);
   const named = new Set<string>();
   let ownRule: NeverRule | undefined;
@@ -109,6 +111,8 @@ export async function pageRead(site: Site, env: Env, url: string, contract: Page
     return { status: doc?.status() ?? 200, html, answers };
   } finally {
     await done();
+    const bytes = relayedBytes() - before;
+    if (bytes > 0) note(`proxy traffic: ${Math.round(bytes / 1000)} KB`);
   }
 }
 
@@ -152,7 +156,11 @@ async function openChrome(site: Site, env: Env, contract: PageContract): Promise
   }
 }
 
-/** The first free cache slot under `base`, locked for this process; undefined when all are held. */
+/**
+ * The first free cache slot under `base`, locked for this process; undefined when all are held. The lock names the
+ * host as well as the process: a container numbers its processes from 1 each start, so a lock left by a container that
+ * was stopped mid-read names a process number that can be alive again in the next one, and would hold the slot forever.
+ */
 export function takeSlot(base: string, slots = CACHE_SLOTS, alive: (pid: number) => boolean = processAlive): { dir: string; release(): void } | undefined {
   mkdirSync(base, { recursive: true });
   for (let i = 0; i < slots; i++) {
@@ -160,12 +168,12 @@ export function takeSlot(base: string, slots = CACHE_SLOTS, alive: (pid: number)
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const fd = openSync(lock, "wx");
-        writeSync(fd, String(process.pid));
+        writeSync(fd, `${hostname()} ${process.pid}`);
         closeSync(fd);
         return { dir: join(base, String(i)), release: () => rmSync(lock, { force: true }) };
       } catch {
-        const pid = Number(readFileSafe(lock));
-        if (Number.isInteger(pid) && pid > 0 && alive(pid)) break; // held: try the next slot
+        const [host, pid] = readFileSafe(lock).split(" ");
+        if (host === hostname() && Number(pid) > 0 && alive(Number(pid))) break; // held: try the next slot
         try {
           unlinkSync(lock); // left by a process that is gone
         } catch {
