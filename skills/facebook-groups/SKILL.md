@@ -1,8 +1,8 @@
 ---
 name: facebook-groups
-description: Use when the user or a job wants the newest posts of a public Facebook group (a housing group, a buy-and-sell group), given its link or name. Reads the group signed out in Chrome, as a visitor sees it before Facebook's sign-in wall (about 9 posts a reading), and returns each post in the Apify facebook-groups-scraper item's shape: id, link, time, text, author, photos, the shared post, link and counts. Read only.
+description: Use when the user or a job wants the newest posts of a public Facebook group (a housing group, a buy-and-sell group), given its link or name. Reads the group signed out in Chrome: the posts a visitor sees before Facebook's sign-in wall, then the feed's next pages past it (30 posts a reading by default, up to 100, or back to --since), and returns each post in the Apify facebook-groups-scraper item's shape: id, link, time, text, author, photos, the shared post, link and counts. Read only.
 ---
-<!-- version: 0.1.1 -->
+<!-- version: 0.2.0 -->
 
 # facebook-groups
 
@@ -16,7 +16,7 @@ description: Use when the user or a job wants the newest posts of a public Faceb
 <!-- commands:start -->
 | Command | Flags | Does |
 |---|---|---|
-| `facebook-groups post list` | `--group <group>` the group: its link (https://www.facebook.com/groups/kollektiverikobenhavn), its name in the address, or its number<br>`[--since <since>]` only posts written after this time, ISO 8601 (2026-12-06T10:00:00Z) | The newest posts of a public Facebook group, read signed out (9–13 a reading: as many as Facebook shows before its sign-in wall), newest first, in the Apify facebook-groups-scraper item's shape: legacyId, url, time, text, author, photos, the shared post, link and counts |
+| `facebook-groups post list` | `--group <group>` the group: its link (https://www.facebook.com/groups/kollektiverikobenhavn), its name in the address, or its number<br>`[--since <since>]` only posts written after this time, ISO 8601 (2026-12-06T10:00:00Z); the reading stops paging once it reaches it<br>`[--limit <n>]` at most this many posts (default 30); each 3–7 past the first dozen cost one more call | The newest posts of a public Facebook group, read signed out, newest first (up to --limit, default 30: the 9–13 Facebook shows before its sign-in wall, then the feed's own next pages past it, until --since), in the Apify facebook-groups-scraper item's shape: legacyId, url, time, text, author, photos, the shared post, link and counts; reachedSince says whether the reading went back to --since |
 <!-- commands:end -->
 
 Built-ins: `help` (commands, flags, exit codes as JSON; `<command> --help` prints one command's flags), `check [--op <name>] [--writes]`, `doctor`, `version`, and `login` when the site needs one. Global flags: `--account <id>`, `--confirm`.
@@ -45,7 +45,7 @@ On Drift the site has changed away from what the CLI understands. Stop the task 
 
 ## When NOT to use
 
-- Signing in, private or closed groups, a user's own feed, comments and older posts than Facebook shows a signed-out visitor: the skill reads what a signed-out visitor sees, never past the sign-in wall.
+- Signing in, private or closed groups, a user's own feed, comments, or more than 100 posts a reading: the skill reads signed out, the posts before Facebook's sign-in wall and then the next pages the feed's own pagination query answers past it, never with an account.
 - Finding groups or searching Facebook: the user names the group.
 - Reading one group more often than about once an hour, or many groups from one address: Facebook then shows the sign-in wall to every reading for hours. Spread the readings, or give the CLI several addresses through `SITE_CLI_PROXY`.
 - Anything the Commands table does not list: offer a feature request instead of improvising, except what the lines at the end of this list name, which the user always does on the site.
