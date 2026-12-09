@@ -1,3 +1,4 @@
+import { hostname } from "node:os";
 // Page reads (Operation.page): a page opened in Chrome whose own calls' answers the Contract parses. Chrome itself is
 // faked here (deps.pageRead); these tests cover what the Client makes of what Chrome saw, the JSON-lines parsing and
 // the proxy setting.
@@ -115,7 +116,8 @@ describe("chromeProxy (SITE_CLI_PROXY)", () => {
 describe("startProxyRelay", () => {
   test("passes a CONNECT on to the proxy with its sign-in added, and the tunnel's bytes both ways", async () => {
     const net = await import("node:net");
-    const { startProxyRelay } = await import("../src/runtime/proxy-relay");
+    const { startProxyRelay, relayedBytes } = await import("../src/runtime/proxy-relay");
+    const before = relayedBytes();
     const heads: string[] = [];
     const upstream = net.createServer((s) => {
       let buf = "";
@@ -148,6 +150,9 @@ describe("startProxyRelay", () => {
     relay.close();
     upstream.close();
     expect(reply).toContain("200 Connection established");
+    // Chrome's CONNECT and "hello" out, the established line and the echo back.
+    const sent = "CONNECT site.test:443 HTTP/1.1\r\nHost: site.test:443\r\nProxy-Authorization: Basic old\r\n\r\nhello";
+    expect(relayedBytes() - before).toBe(sent.length + reply.length);
     const lines = heads[0]!.split("\r\n");
     expect(lines[0]).toBe("CONNECT site.test:443 HTTP/1.1");
     expect(lines.filter((l) => /^proxy-authorization:/i.test(l))).toEqual([`Proxy-Authorization: Basic ${Buffer.from("u@x:p:w").toString("base64")}`]);
@@ -174,7 +179,14 @@ describe("page-read options", () => {
     expect(takeSlot(base, 2, alive)).toBeUndefined();
     a.release();
     expect(takeSlot(base, 2, alive)!.dir).toBe(`${base}/0`);
-    await Bun.write(`${base}/1.lock`, "999999");
+    await Bun.write(`${base}/1.lock`, `${hostname()} 999999`);
     expect(takeSlot(base, 2, alive)!.dir).toBe(`${base}/1`);
+  });
+
+  test("a cache slot locked on another host is taken over, even when its process number is alive here", async () => {
+    const { takeSlot } = await import("../src/runtime/page-read");
+    const base = `${home.dir}/page-cache-host`;
+    await Bun.write(`${base}/0.lock`, `old-container ${process.pid}`);
+    expect(takeSlot(base, 1, (pid) => pid === process.pid)!.dir).toBe(`${base}/0`);
   });
 });

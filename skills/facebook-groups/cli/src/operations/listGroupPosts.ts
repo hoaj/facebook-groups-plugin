@@ -21,8 +21,9 @@ export default defineOperation({
     collect: { url: "/api/graphql/", header: { name: "x-fb-friendly-name", value: FEED } },
     html: { title: "title", scripts: { css: 'script[type="application/json"]', all: true } },
     // The photos' addresses are in the feed's JSON; loading them (also by script, from the scontent CDN) would only
-    // cost proxy traffic. Facebook's scripts and styles (80% of a reading, measured 2026-12-06) come from the cache.
-    block: ["image", "media", "font", /^https:\/\/scontent[^/]*\.fbcdn\.net\//],
+    // cost proxy traffic, as would a video post's segments, which the player fetches from the video CDN (about 100 KB).
+    // Facebook's scripts and styles (80% of a reading, measured 2026-12-06) come from the cache.
+    block: ["image", "media", "font", /^https:\/\/scontent[^/]*\.fbcdn\.net\//, /^https:\/\/video[^/]*\.fbcdn\.net\//],
     cache: true,
     steps: async (page, collected) => {
       // Scroll until no new feed answer came three times in a row (the wall stops the feed), but at least six rounds:

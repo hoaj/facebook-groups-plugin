@@ -7,6 +7,13 @@ import net from "node:net";
 
 export type Relay = { server: string; close(): void };
 
+let relayed = 0;
+
+/** The bytes every relay of this process has passed to and from the proxy, both ways: what the proxy bills. */
+export function relayedBytes(): number {
+  return relayed;
+}
+
 /** Starts a relay to `upstream` (`http://host:port`) that signs in as `username`/`password`. */
 export function startProxyRelay(upstream: { server: string; username: string; password?: string }): Promise<Relay> {
   const u = new URL(upstream.server);
@@ -27,11 +34,14 @@ export function startProxyRelay(upstream: { server: string; username: string; pa
       }
       client.off("data", onData);
       client.pause();
+      relayed += head.length;
       const lines = head.subarray(0, end).toString("latin1").split("\r\n").filter((l) => !/^proxy-authorization:/i.test(l));
       lines.splice(1, 0, auth);
       const up = net.connect(port, u.hostname, () => {
         up.write(`${lines.join("\r\n")}\r\n\r\n`);
         up.write(head.subarray(end + 4));
+        client.on("data", (d: Buffer) => (relayed += d.length));
+        up.on("data", (d: Buffer) => (relayed += d.length));
         client.pipe(up);
         up.pipe(client);
         client.resume();
