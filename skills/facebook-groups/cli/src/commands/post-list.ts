@@ -47,14 +47,14 @@ const post = z.object({
 export default defineCommand({
   name: "post list",
   summary:
-    "The newest posts of a public Facebook group, read signed out, newest first (up to --limit, default 30: the 9–13 Facebook shows before its sign-in wall, then the feed's own next pages past it, until --since), in the Apify facebook-groups-scraper item's shape: legacyId, url, time, text, author, photos, the shared post, link and counts",
+    "The newest posts of a public Facebook group, read signed out, newest first (up to --limit, default 30: the 9–13 Facebook shows before its sign-in wall, then the feed's own next pages past it, until --since), in the Apify facebook-groups-scraper item's shape: legacyId, url, time, text, author, photos, the shared post, link and counts; reachedSince says whether the reading went back to --since",
   args: z.object({
     group: z.string().min(1).describe("the group: its link (https://www.facebook.com/groups/kollektiverikobenhavn), its name in the address, or its number"),
     since: z.string().optional().describe("only posts written after this time, ISO 8601 (2026-12-06T10:00:00Z); the reading stops paging once it reaches it"),
     limit: z.number().int().min(1).max(100).optional().describe("at most this many posts (default 30); each 3–7 past the first dozen cost one more call"),
   }),
   uses: [listGroupPosts],
-  output: z.object({ group: z.object({ url: z.string().min(1), title: z.string().nullable() }), posts: z.array(post) }),
+  output: z.object({ group: z.object({ url: z.string().min(1), title: z.string().nullable() }), posts: z.array(post), reachedSince: z.boolean().nullable() }),
   run: async ({ group, since, limit }, { call }) => {
     const name = groupName(group);
     if (!name) inputFailure("--group is no Facebook group: give its link, or its name or number in the address.");
@@ -64,11 +64,14 @@ export default defineCommand({
     if (read.title === null && read.stories.length === 0) inputFailure(`No public Facebook group at ${name}: check the link, and that the group is public.`);
     const url = `https://www.facebook.com/groups/${name}`;
     const inputUrl = /^https?:\/\//i.test(group.trim()) ? group.trim() : url;
-    const posts = read.stories
+    const cap = limit ?? DEFAULT_LIMIT;
+    const newer = read.stories
       .map((s) => toPost(s, { url, inputUrl, title: read.title }))
       .filter((p) => after === undefined || Date.parse(p.time) > after)
-      .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
-      .slice(0, limit ?? DEFAULT_LIMIT);
-    return { group: { url, title: read.title }, posts };
+      .sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
+    // Whether every post after --since is here: the reading saw one written at or before it, and --limit cut none off.
+    // A caller that keeps a watermark tells a quiet group (nothing new, reached) from a reading that fell short.
+    const reachedSince = after === undefined ? null : read.stories.some((s) => s.creation_time * 1000 <= after) && newer.length <= cap;
+    return { group: { url, title: read.title }, posts: newer.slice(0, cap), reachedSince };
   },
 });
