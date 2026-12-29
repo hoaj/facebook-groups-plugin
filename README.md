@@ -6,6 +6,12 @@ A plugin for coding agents (Claude Code, Cursor, Codex, GitHub Copilot CLI). Eac
 
 **Maintainer:** [@hoaj](https://github.com/hoaj). Generated with [site-cli-creator](https://github.com/hoaj/site-cli-creator).
 
+## No agent? Run it on Apify
+
+The same CLI runs as an Apify actor: [Facebook Group Scraper](https://apify.com/hoaj.io/facebook-group-posts-scraper).
+Give it public group links and download their newest posts as JSON, CSV or Excel, on a schedule or through Apify's
+API, with no install and no login. $1.20 per 1,000 posts + $0.008 per group read.
+
 ## Requirements
 
 - `curl`, which macOS, Linux and Git Bash on Windows already have. The CLI binaries download over HTTPS from this repo's public releases, with no GitHub account.
