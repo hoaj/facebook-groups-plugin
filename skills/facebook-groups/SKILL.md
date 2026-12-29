@@ -2,7 +2,7 @@
 name: facebook-groups
 description: Use when the user or a job wants the newest posts of a public Facebook group (a housing group, a buy-and-sell group), given its link or name. Reads the group signed out in Chrome: the posts a visitor sees before Facebook's sign-in wall, then the feed's next pages past it (30 posts a reading by default, up to 100, or back to --since), and returns each post in the Apify facebook-groups-scraper item's shape: id, link, time, text, author, photos, the shared post, link and counts. Read only.
 ---
-<!-- version: 0.2.0 -->
+<!-- version: 0.2.1 -->
 
 # facebook-groups
 
